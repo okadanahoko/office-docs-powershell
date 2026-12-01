@@ -1,6 +1,6 @@
 ---
 title: App-only authentication in Exchange Online PowerShell and Security & Compliance PowerShell
-ms.date: 08/24/2026
+ms.date: 08/26/2026
 ms.audience: Admin
 ms.topic: article
 ms.service: exchange-online
@@ -42,7 +42,18 @@ Certificate based authentication (CBA) or app-only authentication as described i
 >
 >   You can use Microsoft Graph to replace most of the functionality from those cmdlets. For more information, see [Working with groups in Microsoft Graph](/graph/api/resources/groups-overview).
 >
-> - To run eDiscovery cmdlets with app-only authentication in Security & Compliance PowerShell, use ExchangeOnlineManagement 3.10.1 or later, include the _EnableSearchOnlySession_ switch when you run **Connect-IPPSSession**, and configure the service principal and eDiscovery role-based access control (RBAC). For more information, see [Configure app-only authentication for eDiscovery PowerShell](/purview/edisc-permissions#configure-app-only-authentication-for-ediscovery-powershell).
+> - App-only authentication remains unsupported for Microsoft Purview eDiscovery cmdlets in Security & Compliance PowerShell, including but not limited to:
+>   - [Get-ComplianceSearchAction](/powershell/module/exchangepowershell/get-compliancesearchaction)
+>   - [New-CaseHoldPolicy](/powershell/module/exchangepowershell/new-caseholdpolicy)
+>   - [New-ComplianceSearch](/powershell/module/exchangepowershell/new-compliancesearch)
+>   - [Start-ComplianceSearch](/powershell/module/exchangepowershell/start-compliancesearch)
+>   - [New-ComplianceSearchAction](/powershell/module/exchangepowershell/new-compliancesearchaction)
+>   - [Set-CaseHoldPolicy](/powershell/module/exchangepowershell/set-caseholdpolicy)
+>   - [Invoke-HoldRemovalAction](/powershell/module/exchangepowershell/invoke-holdremovalaction)
+>   - [Invoke-ComplianceSecurityFilterAction](/powershell/module/exchangepowershell/invoke-compliancesecurityfilteraction)
+>   - [Invoke-ComplianceSearchActionStep](/powershell/module/exchangepowershell/invoke-compliancesearchactionstep)
+>
+>   Transition existing automations to Microsoft Graph APIs when available. To help maintain functionality for automations that continue to use this unsupported configuration, use version 3.10.1 or later of the  ExchangeOnlineManagement module, the EnableSearchOnlySession switch with Connect-IPPSSession, and the required service principal and eDiscovery role-based access control (RBAC) configuration. These measures don't change the configuration's unsupported status. For more information, see [Configure app-only authentication for eDiscovery PowerShell](/purview/edisc-permissions#configure-app-only-authentication-for-ediscovery-powershell).
 >
 > - Delegated scenarios are supported in Exchange Online. The recommended method for connecting with delegation is using GDAP and App Consent. For more information, see [Use the Exchange Online PowerShell v3 Module with GDAP and App Consent](/powershell/partnercenter/exchange-online-gdap-app). You can also use multitenant applications when CSP relationships aren't created with the customer. The required steps for using multitenant applications are called out within the regular instructions in this article.
 >
@@ -78,7 +89,7 @@ The following examples show how to use the Exchange Online PowerShell module wit
 >
 > - If a **Connect-IPPSSession** command presents a sign in prompt, run the command: `$Global:IsWindows = $true` before the **Connect-IPPSSession** command.
 >
-> - To run eDiscovery cmdlets, use ExchangeOnlineManagement 3.10.1 or later and add the _EnableSearchOnlySession_ switch to the **Connect-IPPSSession** command.
+> - For existing eDiscovery automations that continue to use the unsupported app-only configuration, use ExchangeOnlineManagement 3.10.1 or later and add the _EnableSearchOnlySession_ switch to the **Connect-IPPSSession** command.
 
 - **Connect using a certificate thumbprint**:
 
@@ -135,6 +146,14 @@ The following examples show how to use the Exchange Online PowerShell module wit
 ## Set up app-only authentication
 
 An initial onboarding is required for authentication using application objects. Application and service principal are used interchangeably, but an application is like a class object while a service principal is like an instance of the class. For more information, see [Application and service principal objects in Microsoft Entra ID](/entra/identity-platform/app-objects-and-service-principals).
+
+When you configure or verify service principal registration for existing eDiscovery automations, distinguish these identifiers:
+
+| Identifier | Use |
+|:-|:-|
+| Application (client) ID | Identifies the application configured in the running integration. This is the **AppId** value in the eDiscovery setup instructions. |
+| App-registration Object ID | Identifies the application object shown under **App registrations**. Don't substitute it for the enterprise application's service principal Object ID. |
+| Enterprise application Object ID | Identifies the tenant-local service principal shown under **Enterprise applications**. When you create the service principal with **New-ServicePrincipal**, use the customer tenant's Enterprise application Object ID for **-ObjectId**, not the Object ID shown under **App registrations**. |
 
 For a detailed visual flow about creating applications in Microsoft Entra ID, see <https://aka.ms/azuread-app>.
 
@@ -536,13 +555,18 @@ To assign custom role groups to the application using service principals, do the
    - Create a service principal object for the Microsoft Entra application.
    - Store the details of the service principal in a variable to use in the next step.
 
+   > [!IMPORTANT]
+   > When you create the service principal with **New-ServicePrincipal**, set **-ObjectId** to the **Object ID** shown under **Enterprise applications** in the customer tenant. **Don't use the Object ID shown under App registrations**; it identifies the application object, not the tenant's service principal, and can cause configuration and authorization failures.
+   >
+   > In the following commands, **-AppId** is the Application (client) ID, and **-ObjectId** is the Enterprise application Object ID returned in the **Id** property by **Get-MgServicePrincipal** in step 1.
+
+   For example:
+
    ```powershell
    New-ServicePrincipal -AppId $<VariableName1>.AppId -ObjectId $<VariableName1>.Id -DisplayName "<Descriptive Name>"
 
    $<VariableName2> = Get-ServicePrincipal -Identity "<Descriptive Name>"
    ```
-
-   For example:
 
    ```powershell
    New-ServicePrincipal -AppId $AzureADApp.AppId -ObjectId $AzureADApp.Id -DisplayName "SP for Azure AD App ExO PowerShell CBA"
